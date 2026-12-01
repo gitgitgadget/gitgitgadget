@@ -208,6 +208,7 @@ export class PatchSeries {
         let rangeDiff: string | undefined;
 
         // parse the footers of the pullRequestDescription
+        prBody = prBody.trimEnd();
         let match = prBody.match(/^([^]*)\n\n([^]+)$/);
 
         if (!match && !prBody.match(/\n\n/)) {
@@ -218,7 +219,7 @@ export class PatchSeries {
         if (match) {
             coverLetterBody = match[1];
             const footer: string[] = [];
-            for (const line of match[2].trimRight().split("\n")) {
+            for (const line of match[2].split("\n")) {
                 const match2 = line.match(/^([-A-Za-z]+:)\s*(.*)$/);
                 if (!match2) {
                     footer.push(line);

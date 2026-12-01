@@ -504,6 +504,14 @@ Fetch-It-Via: git fetch ${repoUrl} my-series-v1
             expect(parsed.coverLetter.length).toEqual(prTitle.length);
             expect(parsed.cc).toEqual([cc]);
 
+            // test with blank lines after the cc's
+            prBody = ["some description", "", `Cc: ${cc}`, "", "", ""].join("\r\n");
+
+            parsed = await PatchSeries.parsePullRequest(repo.workDir, prTitle, prBody, 76, "");
+
+            expect(parsed.coverLetter).toEqual([prTitle, "", "some description"].join("\n"));
+            expect(parsed.cc).toEqual([cc]);
+
             // Markdown-formatted Cc test (copy/pasted from GitHub)
             prBody = [
                 "some description",
