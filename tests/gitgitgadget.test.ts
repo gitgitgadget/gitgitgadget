@@ -24,7 +24,8 @@ Content-Type: text/plain; charset=UTF-8
 Content-Transfer-Encoding: 8bit
 MIME-Version: 1.0
 To: reviewer@example.com
-Cc: Some Body <somebody@example.com>
+Cc: Some Body <somebody@example.com>,
+    Contributor <contributor@example.com>
 
 This Pull Request contains some really important changes that I would love
 to have included in git.git [https://github.com/git/git].
@@ -67,6 +68,7 @@ Content-Transfer-Encoding: 8bit
 MIME-Version: 1.0
 To: reviewer@example.com
 Cc: Some Body <somebody@example.com>,
+    Contributor <contributor@example.com>,
     "Test H. Dev" <dev@example.com>
 
 From: "Test H. Dev" <dev@example.com>
@@ -135,6 +137,7 @@ Content-Transfer-Encoding: 8bit
 MIME-Version: 1.0
 To: reviewer@example.com
 Cc: Some Body <somebody@example.com>,
+    Contributor <contributor@example.com>,
     Developer <developer@example.com>
 
 From: Developer <developer@example.com>
@@ -201,6 +204,7 @@ test("generate tag/notes from a Pull Request", async () => {
             "changes that I would love to have included in [git.git](https://github.com/git/git).",
         "",
         "Cc: Some Body <somebody@example.com>",
+        "Cc: Contributor <contributor@example.com>",
         "",
     ].join("\n");
 
@@ -219,7 +223,7 @@ test("generate tag/notes from a Pull Request", async () => {
         headCommit,
         {},
         "GitHub User",
-        undefined,
+        "contributor@example.com",
     );
 
     expect(patches.coverLetter).toEqual(`My first Pull Request!
@@ -262,7 +266,7 @@ to have included in git.git [https://github.com/git/git].`);
         headCommit2,
         {},
         "GitHub User",
-        undefined,
+        "contributor@example.com",
     );
     mails.splice(0);
     const metadata2 = await patches2.generateAndSend(logger, send, undefined, pullRequestURL);
