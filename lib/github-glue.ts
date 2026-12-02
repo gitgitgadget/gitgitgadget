@@ -126,7 +126,20 @@ export class GitHubGlue {
             footer = trimBody.match(/^([a-z][-a-z0-9]+:\s*[^]+)$/i);
         }
 
+        // A Cc entry may appear anywhere in a PR description, not only in
+        // its footer. Accept the common punctuation variants as well.
         let found = false;
+        trimBody.split(/\r?\n/).forEach((line) => {
+            const ccLine = line.match(/(?:^|\s)cc(?![a-z0-9-])\.?\s*:?\s*(.*)$/i);
+            if (ccLine) {
+                addressparser(ccLine[1], { flatten: true }).forEach((email) => {
+                    if (ccLower === email.address.toLowerCase()) {
+                        found = true;
+                    }
+                });
+            }
+        });
+
         let footerSeparator = "\r\n";
 
         if (footer && footer[1].match(/:/))
@@ -135,7 +148,7 @@ export class GitHubGlue {
                     .split(/\r?\n/)
                     .reverse()
                     .forEach((line) => {
-                        const match = line.match(/^([a-z][-a-z0-9]+):\s*(.*)$/i);
+                        const match = line.match(/^([a-z][-a-z0-9]+)[.:]\s*(.*)$/i);
 
                         if (!match) {
                             // stop if not a footer
@@ -143,20 +156,8 @@ export class GitHubGlue {
                         }
 
                         footerSeparator = ""; // body already has footers
-                        if (!found && match[1].toLowerCase() === "cc")
-                            try {
-                                addressparser(match[2], { flatten: true }).forEach((email) => {
-                                    if (ccLower === email.address.toLowerCase()) {
-                                        found = true;
-                                        throw new Error("Found");
-                                    }
-                                });
-                            } catch (_) {
-                                // quick exit for cc matched (comment to quiet linter)
-                            }
                     });
             } catch (_) {
-                found = false; // ensure it was not a cc: false positive
                 footerSeparator = "\r\n"; // reset
             }
 
