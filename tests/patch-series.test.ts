@@ -504,6 +504,45 @@ Fetch-It-Via: git fetch ${repoUrl} my-series-v1
             expect(parsed.coverLetter.length).toEqual(prTitle.length);
             expect(parsed.cc).toEqual([cc]);
 
+            // test with blank lines after the cc's
+            prBody = ["some description", "", `Cc: ${cc}`, "", "", ""].join("\r\n");
+
+            parsed = await PatchSeries.parsePullRequest(repo.workDir, prTitle, prBody, 76, "");
+
+            expect(parsed.coverLetter).toEqual([prTitle, "", "some description"].join("\n"));
+            expect(parsed.cc).toEqual([cc]);
+
+            // test with blank lines between the footers and in the body
+            const cc2 = "Other Person <whisper@in.silence>";
+            const expectedCover2 = [prTitle, "", "some description", "", "more description"].join("\n");
+            prBody = [
+                "some description",
+                "",
+                "",
+                "more description",
+                "",
+                "",
+                `Cc: ${cc}`,
+                "",
+                "",
+                `Cc: ${cc2}`,
+                "",
+                "",
+            ].join("\r\n");
+
+            parsed = await PatchSeries.parsePullRequest(repo.workDir, prTitle, prBody, 76, "");
+
+            expect(parsed.coverLetter).toEqual(expectedCover2);
+            expect(parsed.cc).toEqual([cc, cc2]);
+
+            // test with a footer followed by more description
+            prBody = ["some description", "", `Cc: ${cc}`, "", "more description"].join("\r\n");
+
+            parsed = await PatchSeries.parsePullRequest(repo.workDir, prTitle, prBody, 76, "");
+
+            expect(parsed.coverLetter).toEqual(expectedCover2);
+            expect(parsed.cc).toEqual([cc]);
+
             // Markdown-formatted Cc test (copy/pasted from GitHub)
             prBody = [
                 "some description",
