@@ -207,9 +207,10 @@ export class PatchSeries {
         let coverLetterBody = prBody.trim();
         let rangeDiff: string | undefined;
 
-        // parse the footers of the pullRequestDescription
+        // parse the footers of the pullRequestDescription: any line after the
+        // first paragraph can be one
         prBody = prBody.trimEnd();
-        let match = prBody.match(/^([^]*)\n\n([^]+)$/);
+        let match = prBody.match(/^([^]*?)\n\n([^]+)$/);
 
         if (!match && !prBody.match(/\n\n/)) {
             // handle PR descriptions that have no body, just footers
@@ -222,7 +223,10 @@ export class PatchSeries {
             for (const line of match[2].split("\n")) {
                 const match2 = line.match(/^([-A-Za-z]+:)\s*(.*)$/);
                 if (!match2) {
-                    footer.push(line);
+                    // keep a single blank line where there were several
+                    if (line || footer[footer.length - 1]) {
+                        footer.push(line);
+                    }
                 } else {
                     switch (match2[1].toLowerCase()) {
                         case "based-on:":
@@ -255,8 +259,9 @@ export class PatchSeries {
                 }
             }
 
-            if (footer.length > 0) {
-                coverLetterBody += `\n\n${footer.join("\n")}`;
+            const rest = footer.join("\n").trimEnd();
+            if (rest) {
+                coverLetterBody += `\n\n${rest}`;
             }
         }
         return {
