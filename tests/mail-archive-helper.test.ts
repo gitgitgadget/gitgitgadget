@@ -240,7 +240,7 @@ To: reviewer@example.com
 
 This Pull Request contains some ipsum lorem.
 `;
-    await repo.commit("1", "1", mbox0);
+    const emailCommit = await repo.commit("1", "1", mbox0);
 
     const github = new GitHubProxy(repo.workDir, config.repo.owner, config.repo.name);
     const notes = new GitNotes(repo.workDir);
@@ -255,11 +255,10 @@ This Pull Request contains some ipsum lorem.
         "master",
     );
 
-    const logSpy = vi.spyOn(console, "log").mockImplementation(() => {});
     await mail.processMails();
-    expect(logSpy).toHaveBeenCalledTimes(2); // verify no more errors
-    expect(logSpy.mock.calls[1][0]).toMatch(/Already handled:/);
-    logSpy.mockRestore();
+    expect(await notes.get<IMailMetadata>(mailMeta.messageID)).toMatchObject({
+        mailBlobOID: await repo.revParse(`${emailCommit}:m`),
+    });
 });
 
 test("test reply to cover letter", async () => {
