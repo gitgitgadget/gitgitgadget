@@ -17,13 +17,13 @@ And if you want to dive into the source code to Get Things Done, here is a littl
 
 ## A bird eye's view of GitGitGadget's source code
 
-The most important part of the source code lives in `lib/`, and is written in Typescript. This is where the core logic lives, from processing the Pull Request metadata (`lib/gitgitgadget.ts`) to calling Git (`lib/git.ts`) to generating the patch series (`lib/patch-series.ts`) to sending the emails (`lib/send-emails.ts`).
+The most important part of the source code lives in `lib/`, and is written in TypeScript. This is where the core logic lives, from processing the Pull Request metadata (`lib/gitgitgadget.ts`) to calling Git (`lib/git.ts`) to generating the patch series (`lib/patch-series.ts`) to sending the emails (`lib/send-mail.ts`).
 
-The exception to that rule are scripts, such as `ci-helper.ts` which backs the Azure Pipeline that is implicitly triggered via the GitHub App, which live in `scripts/`.
+The Azure Pipeline helper is `lib/ci-helper.ts`. Other maintenance scripts live in `script/`.
 
 Speaking of the GitHub App: It is implemented in a serverless fashion, as an Azure Function that gets called via webhook events, and the code backing that Azure Function lives in https://github.com/gitgitgadget/gitgitgadget-github-app. Its job is to perform very light validation of the payload and to trigger the appropriate Azure Pipeline upon receiving valid slash commands.
 
-The tests to verify that everything works as expected live in `tests/`, and use the [Jest](https://facebook.github.io/jest/) framework. Please make sure to add tests for whatever functionality you add when developing a new feature, to gain confidence that your feature or bug fix will work also in the future.
+The tests to verify that everything works as expected live in `tests/`, and use [Vitest](https://vitest.dev/). Please make sure to add tests for whatever functionality you add when developing a new feature, to gain confidence that your feature or bug fix will work also in the future.
 
 If you never developed any node.js or Typescript project: you will need to get the dependencies via `npm install`, and you will want to run the tests via `npm run test`.
 
@@ -33,7 +33,7 @@ Happy coding!
 
 1. [Fork][fork] and clone the repository
 1. Configure and install the dependencies: `npm install`
-1. Make sure the tests pass on your machine: `npm test`, note: these tests also apply the linter, so no need to lint separately
+1. Make sure the build and checks pass on your machine: `npm run build` followed by `npm run ci` (lint and tests)
 1. Create a new branch: `git checkout -b my-branch-name`
 1. Make your change, add tests, and make sure the tests still pass
 1. Push to your fork and [submit a pull request][pr] (click "compare across forks")
@@ -41,7 +41,7 @@ Happy coding!
 
 Here are a few things you can do that will increase the likelihood of your pull request being accepted:
 
-- Follow the [style guide][style] which is using standard. Any linting errors should be shown when running `npm test`
+- Follow the [style guide][style]. Run `npm run lint` to check it, or `npm run ci` to run lint and tests together.
 - Write and update tests.
 - Keep your change as focused as possible. If there are multiple changes you would like to make that are not dependent upon each other, consider submitting them as separate pull requests.
 - Write a [good commit message](http://tbaggery.com/2008/04/19/a-note-about-git-commit-messages.html).
