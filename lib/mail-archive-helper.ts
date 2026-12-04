@@ -141,7 +141,7 @@ export class MailArchiveGitHelper {
             }
         };
 
-        const mboxHandler = async (mbox: string): Promise<void> => {
+        const mboxHandler = async (mbox: string, mailBlobOID: string): Promise<void> => {
             const parsedMbox = await parseMBox(mbox, true);
 
             if (!parsedMbox.headers) {
@@ -158,6 +158,11 @@ export class MailArchiveGitHelper {
 
             if (seen(parsed.messageID)) {
                 console.log(`Already handled: ${parsed.messageID}`);
+                const metadata = await this.gggNotes.get<IMailMetadata>(parsed.messageID);
+                if (metadata && !metadata.mailBlobOID) {
+                    metadata.mailBlobOID = mailBlobOID;
+                    await this.gggNotes.set(parsed.messageID, metadata, true);
+                }
                 return;
             }
 
@@ -232,6 +237,7 @@ export class MailArchiveGitHelper {
             await this.gggNotes.set(parsed.messageID, {
                 issueCommentId,
                 messageID: parsed.messageID,
+                mailBlobOID,
                 originalCommit,
                 pullRequestURL,
             });
@@ -242,7 +248,12 @@ export class MailArchiveGitHelper {
 
         let buffer = "";
         let counter = 0;
+        let mailBlobOID = "";
         const lineHandler = async (line: string): Promise<void> => {
+            const index = line.match(/^index [0-9a-f]+\.\.([0-9a-f]+)/);
+            if (index) {
+                mailBlobOID = index[1];
+            }
             if (line.startsWith("@@ ")) {
                 // eslint-disable-next-line security/detect-unsafe-regex
                 const match = line.match(/^@@ -(\d+,)?\d+ \+(\d+,)?(\d+)?/);
@@ -259,7 +270,8 @@ export class MailArchiveGitHelper {
                     return;
                 }
                 try {
-                    await mboxHandler(buffer);
+                    if (!mailBlobOID) throw new Error("Could not determine mailing-list blob OID");
+                    await mboxHandler(buffer, mailBlobOID);
                 } catch (reason) {
                     console.log(`${reason}: skipping`);
                 }
@@ -282,7 +294,10 @@ export class MailArchiveGitHelper {
 
         const range = `${this.state.latestRevision}..${head}`;
         console.log(`Handling commit range ${range}`);
-        await git(["log", "-p", "-U99999", "--reverse", range], { lineHandler, workDir: this.mailArchiveGitDir });
+        await git(["log", "-p", "--full-index", "-U99999", "--reverse", range, "--", "m"], {
+            lineHandler,
+            workDir: this.mailArchiveGitDir,
+        });
 
         this.state.latestRevision = head;
         await this.gggNotes.set(stateKey, this.state, true);
