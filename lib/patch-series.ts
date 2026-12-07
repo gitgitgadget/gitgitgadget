@@ -399,7 +399,7 @@ export class PatchSeries {
                 return;
             }
 
-            const ccMatch = header.match(/^([^]*\nCc: [^]*?)(|\n(?![ \t])[^]*)$/);
+            const ccMatch = header.match(/^([^]*\nCc:[ \t]*[^]*?)(|\n(?![ \t])[^]*)$/i);
             if (ccMatch) {
                 /*
                  * This author is also added as the submitter above when they
