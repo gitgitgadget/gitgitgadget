@@ -47,7 +47,7 @@
     "eslint-plugin-jsdoc": "^65.6.0",
     "eslint-plugin-prettier": "^5.5.7",
     "eslint-plugin-security": "^4.2.1",
-    "globals": "^17.14.0",
+    "globals": "^17.15.0",
     "test-smtp-server": "0.9.11",
     "ttsc": "^0.39.2",
     "typescript": "npm:@typescript/typescript6@6.0.2",
