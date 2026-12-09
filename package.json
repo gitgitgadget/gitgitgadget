@@ -32,7 +32,7 @@
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "@stylistic/eslint-plugin": "^6.0.1",
-    "@ttsc/unplugin": "^0.38.2",
+    "@ttsc/unplugin": "^0.39.2",
     "@types/html-to-text": "^9.0.4",
     "@types/imap-simple": "^4.2.10",
     "@types/jsonwebtoken": "^9.0.10",
@@ -49,7 +49,7 @@
     "eslint-plugin-security": "^4.2.1",
     "globals": "^17.14.0",
     "test-smtp-server": "0.9.11",
-    "ttsc": "^0.38.2",
+    "ttsc": "^0.39.2",
     "typescript": "npm:@typescript/typescript6@6.0.2",
     "typescript-eslint": "8.74.0",
     "typia": "^15.5.0",
