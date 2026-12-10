@@ -902,7 +902,7 @@ export class CIHelper {
                 this.notesPushToken,
                 this.smtpOptions,
             );
-            if (!gitGitGadget.isUserAllowed(comment.author)) {
+            if (!gitGitGadget.isUserAllowed(comment.author, comment.authorId)) {
                 throw new Error(`User ${comment.author} is not yet permitted to use ${this.config.app.displayName}`);
             }
 
@@ -966,8 +966,9 @@ export class CIHelper {
             } else if (command === "/allow") {
                 const accountName = argument || (await getPRAuthor());
                 let extraComment = "";
+                let userInfo: IGitHubUser;
                 try {
-                    const userInfo = await this.github.getGitHubUserInfo(accountName);
+                    userInfo = await this.github.getGitHubUserInfo(accountName);
                     if (userInfo.email === null) {
                         extraComment = `\n\n${this.warnOnMissingPublicEmail(accountName)}`;
                     }
@@ -975,17 +976,27 @@ export class CIHelper {
                     throw new Error(`User ${accountName} is not a valid GitHub username: ${reason}`);
                 }
 
-                if (await gitGitGadget.allowUser(comment.author, accountName)) {
+                // store the canonical login together with the immutable
+                // account id, so that a later username rename does not lock
+                // the user out
+                const canonicalName = userInfo.login;
+                if (await gitGitGadget.allowUser(comment.author, canonicalName, comment.authorId, userInfo.id)) {
                     await addComment(
-                        `User ${accountName} is now allowed to use ${this.config.app.displayName}.${extraComment}`,
+                        `User ${canonicalName} is now allowed to use ${this.config.app.displayName}.${extraComment}`,
                     );
                 } else {
-                    await addComment(`User ${accountName} already allowed to use ${this.config.app.displayName}.`);
+                    await addComment(`User ${canonicalName} already allowed to use ${this.config.app.displayName}.`);
                 }
             } else if (command === "/disallow") {
                 const accountName = argument || (await getPRAuthor());
+                let userId: number | undefined;
+                try {
+                    userId = (await this.github.getGitHubUserInfo(accountName)).id;
+                } catch (e) {
+                    console.log(`Could not resolve GitHub account '${accountName}', disallowing by login only: ${e}`);
+                }
 
-                if (await gitGitGadget.denyUser(comment.author, accountName)) {
+                if (await gitGitGadget.denyUser(comment.author, accountName, comment.authorId, userId)) {
                     await addComment(`User ${accountName} is no longer allowed to use ${this.config.app.displayName}.`);
                 } else {
                     await addComment(`User ${accountName} already not allowed to use ${this.config.app.displayName}.`);
@@ -1118,7 +1129,7 @@ export class CIHelper {
             this.notesPushToken,
             this.smtpOptions,
         );
-        if (!pr.hasComments && !gitGitGadget.isUserAllowed(pr.author)) {
+        if (!pr.hasComments && !gitGitGadget.isUserAllowed(pr.author, pr.authorId)) {
             const welcome = await CIHelper.getWelcomeMessage(pr.author);
             await this.github.addPRComment(prKey, welcome);
 
