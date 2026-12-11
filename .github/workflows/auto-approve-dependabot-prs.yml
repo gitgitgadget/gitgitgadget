@@ -7,7 +7,7 @@ permissions:
 
 jobs:
   auto-approve:
-    if: github.actor == 'dependabot[bot]' || github.actor == 'dependabot-preview[bot]'
+    if: github.actor == 'dependabot[bot]' && github.repository == 'gitgitgadget/gitgitgadget'
     runs-on: ubuntu-latest
     steps:
     - name: Approve a PR
