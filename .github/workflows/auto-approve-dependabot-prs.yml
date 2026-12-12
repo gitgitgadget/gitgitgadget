@@ -1,22 +1,17 @@
 name: Auto-approve Dependabot Pull Requests
 
-on: [pull_request_target]
+on: pull_request
 
 permissions:
   pull-requests: write
 
 jobs:
   auto-approve:
-    if: github.actor == 'dependabot[bot]' || github.actor == 'dependabot-preview[bot]'
+    if: github.actor == 'dependabot[bot]' && github.repository == 'gitgitgadget/gitgitgadget'
     runs-on: ubuntu-latest
     steps:
-    - uses: actions/github-script@v9
-      with:
-        github-token: ${{ secrets.GITHUB_TOKEN }}
-        script: |
-          await github.rest.pulls.createReview({
-            owner: context.repo.owner,
-            repo: context.repo.repo,
-            pull_number: context.payload.pull_request.number,
-            event: "APPROVE",
-          });
+    - name: Approve a PR
+      run: gh pr review --approve "$PR_URL"
+      env:
+        PR_URL: ${{github.event.pull_request.html_url}}
+        GH_TOKEN: ${{secrets.GITHUB_TOKEN}}
