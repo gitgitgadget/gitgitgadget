@@ -358,6 +358,22 @@ test("add PR cc requests", async () => {
     await github.addPRCc(prInfo.pullRequestURL, prCc);
     expect(updatePR.mock.calls).toHaveLength(1);
     updatePR.mock.calls.length = 0;
+
+    // Test with blank lines after the footers
+    prInfo.body = `Test\r\n\r\ncc: ${prCc}\r\n\r\n\r\n`;
+    await github.addPRCc(prInfo.pullRequestURL, prCc);
+    expect(updatePR.mock.calls).toHaveLength(0);
+    await github.addPRCc(prInfo.pullRequestURL, prCc2);
+    expect(updatePR.mock.calls).toHaveLength(1);
+    expect(prInfo.body).toEqual(`Test\r\n\r\ncc: ${prCc}\r\ncc: ${prCc2}`);
+    updatePR.mock.calls.length = 0;
+
+    // Test with blank lines between the footers
+    prInfo.body = `Test\r\n\r\ncc: ${prCc}\r\n\r\n\r\ncc: ${prCc2}`;
+    await github.addPRCc(prInfo.pullRequestURL, prCc);
+    expect(updatePR.mock.calls).toHaveLength(0);
+    await github.addPRCc(prInfo.pullRequestURL, prCc2);
+    expect(updatePR.mock.calls).toHaveLength(0);
 });
 
 test("test missing values in response using small schema", async () => {
