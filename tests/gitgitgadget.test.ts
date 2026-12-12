@@ -24,7 +24,8 @@ Content-Type: text/plain; charset=UTF-8
 Content-Transfer-Encoding: 8bit
 MIME-Version: 1.0
 To: reviewer@example.com
-Cc: Some Body <somebody@example.com>
+Cc: Some Body <somebody@example.com>,
+    Contributor <contributor@example.com>
 
 This Pull Request contains some really important changes that I would love
 to have included in git.git [https://github.com/git/git].
@@ -67,6 +68,7 @@ Content-Transfer-Encoding: 8bit
 MIME-Version: 1.0
 To: reviewer@example.com
 Cc: Some Body <somebody@example.com>,
+    Contributor <contributor@example.com>,
     "Test H. Dev" <dev@example.com>
 
 From: "Test H. Dev" <dev@example.com>
@@ -135,6 +137,7 @@ Content-Transfer-Encoding: 8bit
 MIME-Version: 1.0
 To: reviewer@example.com
 Cc: Some Body <somebody@example.com>,
+    Contributor <contributor@example.com>,
     Developer <developer@example.com>
 
 From: Developer <developer@example.com>
@@ -201,6 +204,7 @@ test("generate tag/notes from a Pull Request", async () => {
             "changes that I would love to have included in [git.git](https://github.com/git/git).",
         "",
         "Cc: Some Body <somebody@example.com>",
+        "Cc: Contributor <contributor@example.com>",
         "",
     ].join("\n");
 
@@ -219,7 +223,7 @@ test("generate tag/notes from a Pull Request", async () => {
         headCommit,
         {},
         "GitHub User",
-        undefined,
+        "contributor@example.com",
     );
 
     expect(patches.coverLetter).toEqual(`My first Pull Request!
@@ -262,7 +266,7 @@ to have included in git.git [https://github.com/git/git].`);
         headCommit2,
         {},
         "GitHub User",
-        undefined,
+        "contributor@example.com",
     );
     mails.splice(0);
     const metadata2 = await patches2.generateAndSend(logger, send, undefined, pullRequestURL);
@@ -327,6 +331,73 @@ base-commit: b4bc10cab67df9962ae52c82af9e1a43fd83d806
 
 Submitted-As: https://dummy.com/?mid=${coverMid}
 In-Reply-To: https://dummy.com/?mid=${refMid}`);
+});
+
+test("submitter who is also commit author is not duplicated in Cc", async () => {
+    const logger = { log: (_: string): void => {} };
+    const repo = await testCreateRepo(sourceFileName);
+    const notes = new GitNotes(repo.workDir);
+
+    const gitGitGadgetOptions: IGitGitGadgetOptions = {
+        allowedUsers: ["somebody"],
+    };
+    await notes.set("", gitGitGadgetOptions);
+
+    await repo.git(["config", "user.name", "Test H. Dev"]);
+    await repo.git(["config", "user.email", "dev@example.com"]);
+    expect(await repo.commit("initial")).not.toEqual("");
+    expect(await repo.newBranch("test-run")).toEqual("");
+    const baseCommit = await repo.revParse("HEAD");
+
+    // The commit author IS the submitter (dev@example.com)
+    expect(await repo.commit("A")).not.toEqual("");
+    const headCommit = await repo.revParse("HEAD");
+
+    const pullRequestURL = "https://github.com/gitgitgadget/git/pull/1";
+    const pullRequestTitle = "My first Pull Request!";
+    // Cc footer does NOT include the submitter
+    const pullRequestBody = ["Some changes.", "", "Cc: Some Body <somebody@example.com>", ""].join("\n");
+
+    await git(["config", "user.name", "GitGitGadget"], repo.options);
+    await git(["config", "user.email", "gitgitgadget@example.com"], repo.options);
+
+    const patches = await PatchSeries.getFromNotes(
+        defaultConfig,
+        notes,
+        pullRequestURL,
+        pullRequestTitle,
+        pullRequestBody,
+        "gitgitgadget:next",
+        baseCommit,
+        "somebody:master",
+        headCommit,
+        {},
+        "GitHub User",
+        "dev@example.com",
+    );
+
+    const mails: string[] = [];
+    const midRegex = new RegExp(
+        "<(pull|[0-9a-f]{40})\\.\\d+(\\.v\\d+)?" + "\\.git(\\.*\\d*)\\.gitgitgadget@example\\.com>",
+        "g",
+    );
+    // eslint-disable-next-line @typescript-eslint/require-await
+    async function send(mail: string): Promise<string> {
+        if (mails.length === 0) {
+            mail = mail.replace(/(\nDate: ).*/, "$1<Cover-Letter-Date>");
+        }
+        mails.push(mail.replace(midRegex, "<$1.<Message-ID>>"));
+        return "Message-ID";
+    }
+
+    await patches.generateAndSend(logger, send, undefined, pullRequestURL);
+
+    // With a single commit there is no separate cover letter: mails[0] is the patch
+    const patchMail = mails[0];
+    // Extract only the Cc header block (may span multiple folded lines)
+    const ccBlock = patchMail.match(/\nCc:[ \t]*([^]*?)(?:\n(?!\s)[^]*|$)/i)?.[1] || "";
+    const ccMatches = ccBlock.toLowerCase().match(/dev@example\.com/g) || [];
+    expect(ccMatches).toHaveLength(1);
 });
 
 test("allow/disallow", async () => {

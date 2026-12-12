@@ -155,6 +155,30 @@ class PatchSeriesTest extends PatchSeries {
             );
         });
 
+        test("author is not added twice to Cc", () => {
+            const duplicateAuthorCc = mbox1.replace(
+                "From: Some One Else <some@one-el.se>\n",
+                "From: Some One Else <some@one-el.se>\nCc: some@one-el.se\n",
+            );
+            const mailsWithDuplicateAuthor = PatchSeries.splitMails(duplicateAuthorCc);
+            x.insertCcAndFromLines(mailsWithDuplicateAuthor, thisAuthor, senderName);
+            const ccHeader = mailsWithDuplicateAuthor[1].match(/\nCc: ([^\n]*)/i)?.[1] || "";
+            expect(ccHeader.toLowerCase().split("some@one-el.se")).toHaveLength(2);
+        });
+
+        test("author is not added twice to Cc with case-insensitive or spaceless header", () => {
+            for (const ccLine of ["cc: some@one-el.se\n", "CC:some@one-el.se\n"]) {
+                const duplicateAuthorCc = mbox1.replace(
+                    "From: Some One Else <some@one-el.se>\n",
+                    "From: Some One Else <some@one-el.se>\n" + ccLine,
+                );
+                const mailsWithDuplicateAuthor = PatchSeries.splitMails(duplicateAuthorCc);
+                x.insertCcAndFromLines(mailsWithDuplicateAuthor, thisAuthor, senderName);
+                const ccHeader = mailsWithDuplicateAuthor[1].match(/\nCc:[ \t]*([^\n]*)/i)?.[1] || "";
+                expect(ccHeader.toLowerCase().split("some@one-el.se")).toHaveLength(2);
+            }
+        });
+
         const coverLetter = PatchSeries.adjustCoverLetter(mails[0]);
         test("Subject: header in cover letter is adjusted", () => {
             expect(coverLetter).toMatch(/\nSubject: .*This is the subject/);
