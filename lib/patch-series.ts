@@ -1,6 +1,7 @@
 /* eslint-disable security/detect-unsafe-regex */
 import addressparser from "nodemailer/lib/addressparser/index.js";
 import { encodeWords } from "nodemailer/lib/mime-funcs/index.js";
+import rfc2047 from "rfc2047";
 import { commitExists, git, gitConfig, gitShortHash, revListCount, revParse } from "./git.js";
 import { GitNotes } from "./git-notes.js";
 import { IGitGitGadgetOptions } from "./gitgitgadget.js";
@@ -393,7 +394,7 @@ export class PatchSeries {
                 header += "\nCc: " + authorMatch[2];
             }
 
-            mails[i] = header + "\n\nFrom: " + authorMatch[2] + match[2];
+            mails[i] = header + "\n\nFrom: " + rfc2047.decode(authorMatch[2]) + match[2];
         });
     }
 

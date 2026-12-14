@@ -4,6 +4,7 @@ import { getConfig } from "../lib/gitgitgadget-config.js";
 import { git } from "../lib/git.js";
 import { GitNotes } from "../lib/git-notes.js";
 import { PatchSeries } from "../lib/patch-series.js";
+import rfc2047 from "rfc2047";
 import { ProjectOptions } from "../lib/project-options.js";
 import { testCreateRepo } from "./test-lib.js";
 import defaultConfig from "../lib/gitgitgadget-config.js";
@@ -11,6 +12,8 @@ import defaultConfig from "../lib/gitgitgadget-config.js";
 const sourceFileName = fileURLToPath(import.meta.url);
 
 getConfig();
+
+const authorEncoded = "=?UTF-8?q?Nguy=E1=BB=85n=20Th=C3=A1i=20Ng=E1=BB=8Dc=20Duy?=";
 
 const mbox1 = `From 38d1082511bb02a709f203481c2787adc6e67c02 Mon Sep 17 00:00:00 2001
 Message-Id: <cover.3.git.author@example.com>
@@ -39,7 +42,7 @@ A U Thor (1):
 From 34042ac7b177e6e5ae2d12f7a39ca3ab5993d817 Mon Sep 17 00:00:00 2001
 In-Reply-To: <cover.3.git.author@example.com>
 References: <cover.3.git.author@example.com>
-From: Some One Else <some@one-el.se>
+From: ${authorEncoded} <some@one-el.se>
 Date: Tue, 01 Feb 2018 01:02:03 +0400
 Subject: [PATCH 1/1] Some commit subject that is so long that it goes well
  over the 76 columns that are the recommended limit for onelines
@@ -88,7 +91,7 @@ class PatchSeriesTest extends PatchSeries {
         });
 
         const thisAuthor = "GitGitGadget <gitgitgadget@gmail.com>";
-        const senderName = "Nguyễn Thái Ngọc Duy";
+        const senderName = rfc2047.decode(authorEncoded);
         const prMeta = {
             baseCommit: "",
             baseLabel: "",
@@ -147,12 +150,8 @@ class PatchSeriesTest extends PatchSeries {
         });
 
         test("Cc: is inserted correctly", () => {
-            expect(mails[1]).toMatch(
-                new RegExp(
-                    'From: "Some One Else via ' +
-                        'GitGitGadget"[^]*\\nCc: Some One Else[^]*\\n\\nFrom: Some One Else.*\\n\\n',
-                ),
-            );
+            const match = mails[1].match(/From: "(.*) via GitGitGadget"[^]*\nCc: (.*) <[^]*\n\nFrom: (.*) <.*\n\n/);
+            expect(match?.slice(1)).toEqual([authorEncoded, authorEncoded, senderName]);
         });
 
         const coverLetter = PatchSeries.adjustCoverLetter(mails[0]);
