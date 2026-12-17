@@ -304,6 +304,19 @@ test("add PR cc requests", async () => {
     expect(updatePR.mock.calls).toHaveLength(2);
     updatePR.mock.calls.length = 0;
 
+    // Cc entries anywhere in the body are recognized, regardless of case,
+    // and with no punctuation, a colon, a period, or both.
+    for (const [prefix, suffix] of [
+        ["CC", ""],
+        ["cC:", ""],
+        ["cc.", ""],
+        ["Cc.", ":"],
+    ]) {
+        prInfo.body = `Mentioned in the PR body: ${prefix}${suffix} ${prCc}`;
+        await github.addPRCc(prInfo.pullRequestURL, prCc);
+        expect(updatePR.mock.calls).toHaveLength(0);
+    }
+
     // Test with 3 linefeeds present
     prInfo.body = `Test\r\n\r\n\r\ncc: ${prCc}`;
     await github.addPRCc(prInfo.pullRequestURL, prCc);
@@ -325,10 +338,10 @@ test("add PR cc requests", async () => {
     expect(updatePR.mock.calls).toHaveLength(1);
     updatePR.mock.calls.length = 0;
 
-    // Test to ignore last block in body with cc: for last line
+    // A matching Cc entry anywhere in the body prevents a duplicate.
     prInfo.body = `Test\r\n\r\nfoo\r\nCC: ${prCc}`;
     await github.addPRCc(prInfo.pullRequestURL, prCc);
-    expect(updatePR.mock.calls).toHaveLength(1);
+    expect(updatePR.mock.calls).toHaveLength(0);
     updatePR.mock.calls.length = 0;
 
     // Test to catch only block in body is footers
@@ -347,16 +360,16 @@ test("add PR cc requests", async () => {
     await github.addPRCc(prInfo.pullRequestURL, prCc);
     expect(updatePR.mock.calls).toHaveLength(0);
 
-    // Test to catch only block in body is not really footers
+    // A matching Cc entry in a non-footer block also prevents a duplicate.
     prInfo.body = `foo bar\r\nCC: ${prCc}`;
     await github.addPRCc(prInfo.pullRequestURL, prCc);
-    expect(updatePR.mock.calls).toHaveLength(1);
+    expect(updatePR.mock.calls).toHaveLength(0);
     updatePR.mock.calls.length = 0;
 
-    // Test to catch only block in body is not really footers
+    // A matching Cc entry is recognized even when followed by non-footer text.
     prInfo.body = `CC: ${prCc}\r\nfoo bar`;
     await github.addPRCc(prInfo.pullRequestURL, prCc);
-    expect(updatePR.mock.calls).toHaveLength(1);
+    expect(updatePR.mock.calls).toHaveLength(0);
     updatePR.mock.calls.length = 0;
 });
 
