@@ -131,7 +131,20 @@ export class PatchSeries {
 
         // if known, add submitter to email chain
         if (senderEmail) {
-            cc.push(`${senderName} <${senderEmail}>`);
+            /*
+             * The submitter may already be listed in the PR's Cc footer.
+             * Compare addresses rather than display names or casing, since
+             * addressparser accepts the same syntax used by the footer.
+             */
+            const senderAlreadyCc = cc.some((entry) => {
+                const addresses = addressparser(entry, { flatten: true });
+                return addresses.some(
+                    (address: addressparser.Address) => address.address?.toLowerCase() === senderEmail.toLowerCase(),
+                );
+            });
+            if (!senderAlreadyCc) {
+                cc.push(`${senderName} <${senderEmail}>`);
+            }
         }
 
         if (basedOn && !(await revParse(basedOn, workDir))) {
@@ -386,9 +399,23 @@ export class PatchSeries {
                 return;
             }
 
-            const ccMatch = header.match(/^([^]*\nCc: [^]*?)(|\n(?![ \t])[^]*)$/);
+            const ccMatch = header.match(/^([^]*\nCc:[ \t]*[^]*?)(|\n(?![ \t])[^]*)$/i);
             if (ccMatch) {
-                header = ccMatch[1] + ",\n    " + authorMatch[2] + ccMatch[2];
+                /*
+                 * This author is also added as the submitter above when they
+                 * run /submit. Avoid writing the same address into Cc twice.
+                 */
+                const existingCc = ccMatch[1].replace(/^[^]*\nCc:\s*/i, "");
+                const authorAddresses = addressparser(authorMatch[2], { flatten: true });
+                const ccAddresses = addressparser(existingCc, { flatten: true });
+                const authorAlreadyCc = authorAddresses.some((author: addressparser.Address) => {
+                    return ccAddresses.some(
+                        (cc: addressparser.Address) => cc.address?.toLowerCase() === author.address?.toLowerCase(),
+                    );
+                });
+                if (!authorAlreadyCc) {
+                    header = ccMatch[1] + ",\n    " + authorMatch[2] + ccMatch[2];
+                }
             } else {
                 header += "\nCc: " + authorMatch[2];
             }
