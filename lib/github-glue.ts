@@ -8,6 +8,7 @@ export { RequestError } from "@octokit/request-error";
 export interface IPullRequestInfo {
     pullRequestURL: string;
     author: string;
+    authorId: number;
     title: string;
     body: string;
     baseLabel: string;
@@ -25,6 +26,7 @@ export interface IPullRequestInfo {
 
 export interface IPRComment {
     author: string;
+    authorId: number;
     body: string;
     prNumber: number;
 }
@@ -46,6 +48,7 @@ export interface IPRCommit {
 }
 
 export interface IGitHubUser {
+    id: number; // immutable GitHub account id, stable across username renames
     email: string | null; // null if no public email
     login: string;
     name: string;
@@ -356,6 +359,7 @@ export class GitHubGlue {
 
             result.push({
                 author: pr.user.login,
+                authorId: pr.user.id,
                 baseCommit: pr.base.sha,
                 baseLabel: pr.base.label,
                 baseOwner: pr.base.repo.owner.login,
@@ -393,6 +397,7 @@ export class GitHubGlue {
 
         return {
             author: pullRequest.user.login,
+            authorId: pullRequest.user.id,
             baseCommit: pullRequest.base.sha,
             baseLabel: pullRequest.base.label,
             baseOwner: pullRequest.base.repo.owner.login,
@@ -434,6 +439,7 @@ export class GitHubGlue {
 
         return {
             author: response.data.user.login,
+            authorId: response.data.user.id,
             body: response.data.body || "",
             prNumber,
         };
@@ -497,6 +503,7 @@ export class GitHubGlue {
 
         if (response.status === 200) {
             return {
+                id: response.data.id,
                 email: response.data.email,
                 login: response.data.login,
                 name: response.data.name || "",

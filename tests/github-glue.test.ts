@@ -233,6 +233,7 @@ test("add PR cc requests", async () => {
 
     const prInfo = {
         author: "ggg",
+        authorId: 1,
         baseCommit: "A",
         baseLabel: "gitgitgadget:next",
         baseOwner: "gitgitgadget",
@@ -268,6 +269,7 @@ test("add PR cc requests", async () => {
         login: "joekerr",
         name: "Joe Kerr",
         type: "unknown",
+        id: 0,
     };
 
     // eslint-disable-next-line @typescript-eslint/require-await

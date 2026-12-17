@@ -109,8 +109,17 @@ class TestCIHelper extends CIHelper {
     }
 
     public setGHGetGitHubUserInfo(o: IGitHubUser): void {
+        // Derive a stable, per-login account id so that distinct logins never
+        // share an id (a renamed account would resolve to the same id, which
+        // dedicated tests override with their own implementation).
         // eslint-disable-next-line @typescript-eslint/require-await
-        this.ghGlue.getGitHubUserInfo = vi.fn(async (): Promise<IGitHubUser> => o);
+        this.ghGlue.getGitHubUserInfo = vi.fn(async (login: string): Promise<IGitHubUser> => {
+            let hash = 0;
+            for (const c of login.toLowerCase()) {
+                hash = (hash * 31 + c.charCodeAt(0)) % 2147483647;
+            }
+            return { ...o, id: hash };
+        });
     }
 
     public addMaxCommitsException(pullRequestURL: string): void {
@@ -402,6 +411,7 @@ testQ("handle comment allow basic test", async () => {
     // GitHubGlue Responses
     const comment = {
         author: "ggg", // set in setupRepos
+        authorId: 1,
         body: "/allow  user2",
         prNumber,
     };
@@ -410,6 +420,7 @@ testQ("handle comment allow basic test", async () => {
         login: "user2",
         name: "User Two",
         type: "basic",
+        id: 0,
     };
 
     ci.setGHGetPRComment(comment);
@@ -427,6 +438,7 @@ testQ("handle comment allow fail invalid user", async () => {
 
     const comment = {
         author: "ggg",
+        authorId: 1,
         body: "/allow  bad_@@@@",
         prNumber,
     };
@@ -445,6 +457,7 @@ testQ("handle comment allow no public email", async () => {
 
     const comment = {
         author: "ggg",
+        authorId: 1,
         body: "/allow   bad",
         prNumber,
     };
@@ -453,6 +466,7 @@ testQ("handle comment allow no public email", async () => {
         login: "noEmail",
         name: "no email",
         type: "basic",
+        id: 0,
     };
 
     ci.setGHGetPRComment(comment);
@@ -472,6 +486,7 @@ testQ("handle comment allow already allowed", async () => {
     // GitHubGlue Responses
     const comment = {
         author: "ggg",
+        authorId: 1,
         body: "/allow  ggg",
         prNumber,
     };
@@ -480,6 +495,7 @@ testQ("handle comment allow already allowed", async () => {
         login: "ggg",
         name: "not so bad",
         type: "basic",
+        id: 0,
     };
 
     ci.setGHGetPRComment(comment);
@@ -498,6 +514,7 @@ testQ("handle comment allow no name specified (with trailing white space)", asyn
     // GitHubGlue Responses
     const comment = {
         author: "ggg",
+        authorId: 1,
         body: "/allow   ",
         prNumber,
     };
@@ -506,9 +523,11 @@ testQ("handle comment allow no name specified (with trailing white space)", asyn
         login: "ggg",
         name: "not so bad",
         type: "basic",
+        id: 0,
     };
     const prInfo = {
         author: "ggg",
+        authorId: 1,
         baseCommit: "A",
         baseLabel: "gitgitgadget:next",
         baseOwner: "gitgitgadget",
@@ -541,6 +560,7 @@ testQ("handle comment disallow basic test", async () => {
     // GitHubGlue Responses
     const comment = {
         author: "ggg",
+        authorId: 1,
         body: "/disallow  user1 ",
         prNumber,
     };
@@ -549,6 +569,7 @@ testQ("handle comment disallow basic test", async () => {
         login: "user1",
         name: "not so bad",
         type: "basic",
+        id: 0,
     };
 
     ci.setGHGetPRComment(comment);
@@ -567,6 +588,7 @@ testQ("handle comment disallow was not allowed", async () => {
     // GitHubGlue Responses
     const comment = {
         author: "ggg",
+        authorId: 1,
         body: "/disallow  unknown1 ",
         prNumber,
     };
@@ -586,6 +608,7 @@ testQ("handle comment submit not author", async () => {
     // GitHubGlue Responses
     const comment = {
         author: "ggg",
+        authorId: 1,
         body: "/submit   ",
         prNumber,
     };
@@ -594,9 +617,11 @@ testQ("handle comment submit not author", async () => {
         login: "ggg",
         name: "ee cummings",
         type: "basic",
+        id: 0,
     };
     const prInfo = {
         author: "ggNOTg",
+        authorId: 1,
         baseCommit: "A",
         baseLabel: "gitgitgadget:next",
         baseOwner: "gitgitgadget",
@@ -629,6 +654,7 @@ testQ("handle comment submit not mergeable", async () => {
     // GitHubGlue Responses
     const comment = {
         author: "ggg",
+        authorId: 1,
         body: "/submit   ",
         prNumber,
     };
@@ -637,9 +663,11 @@ testQ("handle comment submit not mergeable", async () => {
         login: "ggg",
         name: "ee cummings",
         type: "basic",
+        id: 0,
     };
     const prInfo = {
         author: "ggg",
+        authorId: 1,
         baseCommit: "A",
         baseLabel: "gitgitgadget:next",
         baseOwner: "gitgitgadget",
@@ -691,6 +719,7 @@ testQ("handle multiple submit comments with email success", async () => {
     // GitHubGlue Responses
     const comment = {
         author: "ggg",
+        authorId: 1,
         body: "/submit   ",
         prNumber,
     };
@@ -699,6 +728,7 @@ testQ("handle multiple submit comments with email success", async () => {
         login: "ggg",
         name: "e. e. cummings",
         type: "basic",
+        id: 0,
     };
     const commits = [
         {
@@ -719,6 +749,7 @@ testQ("handle multiple submit comments with email success", async () => {
     ];
     const prInfo = {
         author: "ggg",
+        authorId: 1,
         baseCommit: commitBase,
         baseLabel: "gitgitgadget:next",
         baseOwner: "gitgitgadget",
@@ -832,6 +863,7 @@ testQ("handle comment preview email success", async () => {
     // GitHubGlue Responses
     const comment = {
         author: "ggg",
+        authorId: 1,
         body: "/submit   ",
         prNumber,
     };
@@ -840,6 +872,7 @@ testQ("handle comment preview email success", async () => {
         login: "ggg",
         name: "e. e. cummings",
         type: "basic",
+        id: 0,
     };
     const commits = [
         {
@@ -860,6 +893,7 @@ testQ("handle comment preview email success", async () => {
     ];
     const prInfo = {
         author: "ggg",
+        authorId: 1,
         baseCommit: commitA,
         baseLabel: "gitgitgadget:next",
         baseOwner: "gitgitgadget",
@@ -956,6 +990,7 @@ testQ("handle push/comment too many commits fails", async () => {
     // GitHubGlue Responses
     const comment = {
         author: "ggg",
+        authorId: 1,
         body: "/submit   ",
         prNumber,
     };
@@ -964,9 +999,11 @@ testQ("handle push/comment too many commits fails", async () => {
         login: "ggg",
         name: "e. e. cummings",
         type: "basic",
+        id: 0,
     };
     const prInfo = {
         author: "ggg",
+        authorId: 1,
         baseCommit: commitA,
         baseLabel: "gitgitgadget:next",
         baseOwner: "gitgitgadget",
@@ -1032,6 +1069,72 @@ testQ("handle push/comment too many commits fails", async () => {
     expect(ci.addPRLabelsCalls[0][1]).toEqual(["new user"]);
 });
 
+testQ("renamed GitHub account stays allowed via immutable account id", async () => {
+    const { worktree, gggLocal, gggRemote } = await setupRepos("renamed");
+
+    // after the one-time migration, the notes carry the account id; the
+    // stored login "old-name" is stale (the account was renamed to
+    // "new-name") and kept only for readability
+    const accountId = 424242;
+    const notes = new GitNotes(gggRemote.workDir);
+    await notes.set("", { allowedUsers: ["ggg", "old-name"], allowedUserIds: [accountId] }, true);
+
+    const ci = new TestCIHelper(gggLocal.workDir, false, worktree.workDir);
+    const prNumber = 59;
+
+    const prInfo = {
+        author: "new-name",
+        authorId: accountId,
+        baseCommit: "abc123",
+        baseLabel: "gitgitgadget:next",
+        baseOwner: "gitgitgadget",
+        baseRepo: "git",
+        body: "Some body",
+        commits: 1,
+        hasComments: false,
+        headCommit: "def456",
+        headLabel: "new-name:master",
+        mergeable: true,
+        number: prNumber,
+        pullRequestURL: "https://github.com/gitgitgadget/git/pull/59",
+        title: "A renamed user",
+        draft: false,
+    };
+    ci.setGHGetPRInfo(prInfo);
+    ci.setGHGetPRComment({ author: "new-name", authorId: accountId, body: "/test hello", prNumber });
+    ci.setGHGetPRCommits([
+        {
+            author: { email: "new@example.com", login: "new-name", name: "Renamed User" },
+            commit: "abc123",
+            committer: { email: "new@example.com", login: "new-name", name: "Renamed User" },
+            message: "subject\n\nSome text\n\nSigned-off-by: Renamed User <new@example.com>",
+            parentCount: 1,
+        },
+    ]);
+
+    // the renamed user can still run commands
+    await ci.handleComment("gitgitgadget", 433865360);
+    expect(ci.addPRCommentCalls[0][1]).toMatch(/Received test 'hello'/);
+    ci.addPRCommentCalls.length = 0;
+
+    // and is not greeted as a new user on push
+    await ci.handlePush("gitgitgadget", 433865360);
+    expect(ci.addPRCommentCalls).toHaveLength(0);
+    expect(ci.addPRLabelsCalls).toHaveLength(0);
+
+    // a genuinely unknown account is still rejected
+    ci.setGHGetPRComment({ author: "stranger", authorId: 999, body: "/test", prNumber });
+    await expect(ci.handleComment("gitgitgadget", 433865360)).rejects.toThrow(/not yet permitted/);
+    expect(ci.addPRCommentCalls[0][1]).toMatch(/not yet permitted/);
+    ci.addPRCommentCalls.length = 0;
+
+    // username squatting: a different account that re-registered the old
+    // login must not inherit the permission once account ids are tracked
+    ci.setGHGetPRComment({ author: "old-name", authorId: 999, body: "/test", prNumber });
+    await expect(ci.handleComment("gitgitgadget", 433865360)).rejects.toThrow(/not yet permitted/);
+    expect(ci.addPRCommentCalls[0][1]).toMatch(/not yet permitted/);
+});
+
 testQ("handle push/comment merge commits fails", async () => {
     const { worktree, gggLocal, gggRemote } = await setupRepos("pu2");
 
@@ -1058,6 +1161,7 @@ testQ("handle push/comment merge commits fails", async () => {
     // GitHubGlue Responses
     const comment = {
         author: "ggg",
+        authorId: 1,
         body: "/submit   ",
         prNumber,
     };
@@ -1066,6 +1170,7 @@ testQ("handle push/comment merge commits fails", async () => {
         login: "ggg",
         name: "e. e. cummings",
         type: "basic",
+        id: 0,
     };
     const commits = [
         {
@@ -1087,6 +1192,7 @@ testQ("handle push/comment merge commits fails", async () => {
 
     const prInfo = {
         author: "ggg",
+        authorId: 1,
         baseCommit: commitA,
         baseLabel: "gitgitgadget:next",
         baseOwner: "gitgitgadget",
@@ -1206,6 +1312,7 @@ testQ("disallow no-reply emails", async () => {
     // GitHubGlue Responses
     const comment = {
         author: "ggg",
+        authorId: 1,
         body: "/submit   ",
         prNumber,
     };
@@ -1214,6 +1321,7 @@ testQ("disallow no-reply emails", async () => {
         login: "ggg",
         name: "e. e. cummings",
         type: "basic",
+        id: 0,
     };
     const commits = [
         {
@@ -1235,6 +1343,7 @@ testQ("disallow no-reply emails", async () => {
 
     const prInfo = {
         author: "ggg",
+        authorId: 1,
         baseCommit: commitA,
         baseLabel: "gitgitgadget:next",
         baseOwner: "gitgitgadget",
@@ -1288,6 +1397,7 @@ testQ("basic lint tests", async () => {
     // GitHubGlue Responses
     const comment = {
         author: "ggg",
+        authorId: 1,
         body: "/submit   ",
         prNumber,
     };
@@ -1296,6 +1406,7 @@ testQ("basic lint tests", async () => {
         login: "ggg",
         name: "e. e. cummings",
         type: "basic",
+        id: 0,
     };
     const commits = [
         {
@@ -1362,6 +1473,7 @@ testQ("basic lint tests", async () => {
 
     const prInfo = {
         author: "ggg",
+        authorId: 1,
         baseCommit: commitA,
         baseLabel: "gitgitgadget:next",
         baseOwner: "gitgitgadget",
@@ -1402,6 +1514,7 @@ testQ("Handle comment cc", async () => {
     // GitHubGlue Responses
     const comment = {
         author: "ggg",
+        authorId: 1,
         body: '/cc "Some Body" <sbody@example.com>',
         prNumber,
     };
@@ -1410,10 +1523,12 @@ testQ("Handle comment cc", async () => {
         login: "ggg",
         name: "e. e. cummings",
         type: "basic",
+        id: 0,
     };
 
     const prInfo = {
         author: "ggg",
+        authorId: 1,
         baseCommit: "foo",
         baseLabel: "gitgitgadget:next",
         baseOwner: "gitgitgadget",
