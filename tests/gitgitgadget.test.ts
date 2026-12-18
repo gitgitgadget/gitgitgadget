@@ -1,17 +1,95 @@
-import { expect, test } from "vitest";
+import { afterAll, beforeAll, expect, test } from "vitest";
 import { fileURLToPath } from "url";
 import { git, gitCommandExists } from "../lib/git.js";
 import { GitNotes } from "../lib/git-notes.js";
-import { GitGitGadget, IGitGitGadgetOptions } from "../lib/gitgitgadget.js";
+import { createReplyMessageID, GitGitGadget, IGitGitGadgetOptions } from "../lib/gitgitgadget.js";
 import { getConfig } from "../lib/gitgitgadget-config.js";
 import { PatchSeries } from "../lib/patch-series.js";
 import { IPatchSeriesMetadata } from "../lib/patch-series-metadata.js";
 import { testCreateRepo } from "./test-lib.js";
 import defaultConfig from "../lib/gitgitgadget-config.js";
+import { parseMBox } from "../lib/send-mail.js";
+import { testSmtpServer } from "test-smtp-server";
+
+const smtpServer = new testSmtpServer({ smtpPort: 1027 });
+let smtpOpts: string;
+
+beforeAll(() => {
+    smtpServer.startServer();
+    smtpOpts = JSON.stringify({ port: smtpServer.getPort(), secure: true, tls: { rejectUnauthorized: false } });
+});
+
+afterAll(() => smtpServer.stopServer());
 
 const sourceFileName = fileURLToPath(import.meta.url);
 
 getConfig();
+
+test("reply Message-IDs follow the mailing-list format", () => {
+    const parent = "pull.2425.v11.git.git.1795611175.gitgitgadget@gmail.com";
+    const first = createReplyMessageID(parent);
+    const second = createReplyMessageID(parent);
+    expect(first).toMatch(
+        /^reply\.pull\.2425\.v11\.git\.git\.1795611175\.gitgitgadget\.\d+\.[a-f0-9]{32}\.gitgitgadget@gmail\.com$/,
+    );
+    expect(second).not.toEqual(first);
+});
+
+test("/reply sends through SMTP and keeps the GitHub comment mapping", async () => {
+    const repo = await testCreateRepo(sourceFileName);
+    const remote = await testCreateRepo(sourceFileName, "-remote");
+    const notes = new GitNotes(remote.workDir);
+    await notes.set("", { allowedUsers: [] });
+
+    const messageID = "original@example.com";
+    const pullRequestURL = "https://github.com/gitgitgadget/git/pull/2426";
+
+    const config = {
+        ...defaultConfig,
+        mail: { ...defaultConfig.mail, smtpHost: "localhost", smtpUser: "gitgitgadget@example.com" },
+        project: {
+            to: "git@vger.kernel.org",
+            branch: "master",
+            cc: [],
+            urlPrefix: "https://lore.kernel.org/git/",
+        },
+    };
+    const ggg = await GitGitGadget.get(config, repo.workDir, repo.workDir, remote.workDir, undefined, {
+        smtpHost: "localhost",
+        smtpUser: "gitgitgadget@example.com",
+        smtpPass: "secret",
+        smtpOpts,
+    });
+    await ggg.notes.set(messageID, {
+        issueCommentId: 456,
+        messageID,
+        pullRequestURL,
+    });
+    const originalMail = await parseMBox(`From: Reviewer <reviewer@example.com>
+To: git@vger.kernel.org
+Subject: [PATCH] Example
+Message-ID: <${messageID}>
+
+Original review\n`);
+
+    const sentAs = await ggg.reply(
+        pullRequestURL,
+        "pr-owner",
+        "pr-owner",
+        789,
+        messageID,
+        "Thanks for the review",
+        originalMail,
+    );
+
+    const [mail] = smtpServer.getEmails();
+    const parsed = await mail.getParsed();
+    expect(parsed.messageId).toBe(`<${sentAs}>`);
+    expect(parsed.subject).toBe("Re: [PATCH] Example");
+    expect(parsed.inReplyTo).toBe(`<${messageID}>`);
+    expect(await ggg.notes.get(`reply-command:789`)).toMatchObject({ status: "sent", messageID: sentAs });
+    expect(await ggg.notes.get(sentAs)).toMatchObject({ issueCommentId: 456, pullRequestURL });
+});
 
 const expectedMails = [
     `From 91fba7811291c1064b2603765a2297c34fc843c0 Mon Sep 17 00:00:00 2001

@@ -4,10 +4,12 @@ import { afterAll, beforeAll, expect, test, vi } from "vitest";
 import { ParsedMail } from "mailparser";
 import { fileURLToPath } from "url";
 import { CIHelper } from "../lib/ci-helper.js";
+import { git } from "../lib/git.js";
 import { GitNotes } from "../lib/git-notes.js";
 import { getConfig } from "../lib/gitgitgadget-config.js";
 import { GitHubGlue, IGitHubUser, IPRComment, IPRCommit, IPullRequestInfo } from "../lib/github-glue.js";
 import { IMailMetadata } from "../lib/mail-metadata.js";
+import { IConfig } from "../lib/project-config.js";
 import { IPatchSeriesMetadata } from "../lib/patch-series-metadata.js";
 import { testSmtpServer } from "test-smtp-server";
 import { testCreateRepo, TestRepo } from "./test-lib.js";
@@ -36,6 +38,18 @@ function testQ(label: string, fn: AsyncFn) {
 
 const config = getConfig();
 
+testQ("resolve the latest mailing-list email for a PR", async () => {
+    const repo = await testCreateRepo(sourceFileName);
+    const ci = new CIHelper(repo.workDir, config, true);
+    const pullRequestURL = "https://github.com/gitgitgadget/git/pull/42";
+    await ci.notes.set(`latest-mail:${pullRequestURL}`, {
+        messageID: "review@example.com",
+        pullRequestURL,
+    });
+
+    expect(await ci.getLatestMailMessageID(pullRequestURL)).toEqual("review@example.com");
+});
+
 const eMailOptions = {
     smtpserver: new testSmtpServer(),
     smtpOpts: "",
@@ -62,9 +76,10 @@ class TestCIHelper extends CIHelper {
     public updatePRCalls: string[][]; // reference mock.calls
     public addPRLabelsCalls: Array<[_: string, labels: string[]]>;
     public removePRLabelCalls: Array<[_: string, label: string]>;
+    private mockMailingListMirror: string | undefined;
 
-    public constructor(workDir: string, debug = false, gggDir = ".") {
-        super(workDir, config, debug, gggDir);
+    public constructor(workDir: string, debug = false, gggDir = ".", configOverride?: IConfig) {
+        super(workDir, configOverride || config, debug, gggDir);
         this.testing = true;
         this.ghGlue = this.github;
 
@@ -120,6 +135,16 @@ class TestCIHelper extends CIHelper {
     public removeMaxCommitsException(): void {
         this.maxCommitsExceptions = [];
     }
+
+    public setMockMailingListMirror(directory: string): void {
+        this.mockMailingListMirror = directory;
+    }
+
+    protected override setupMailingListMirror(): Promise<void> {
+        if (!this.mockMailingListMirror) throw new Error("Mock mailing-list mirror not configured");
+        this.mailingListMirror = this.mockMailingListMirror;
+        return Promise.resolve();
+    }
 }
 
 // Create three repos.
@@ -168,6 +193,64 @@ async function setupRepos(instance: string): Promise<{ worktree: TestRepo; gggLo
 
     return { worktree, gggLocal, gggRemote };
 }
+
+testQ("/reply without a Message-ID uses the latest mailing-list email", async () => {
+    const { worktree, gggLocal, gggRemote } = await setupRepos("reply-latest");
+    const pullRequestURL = "https://github.com/gitgitgadget/git/pull/42";
+    const messageID = "latest-review@example.com";
+    const originalMbox = `From: Reviewer <reviewer@example.com>
+To: git@vger.kernel.org
+Subject: [PATCH] Example
+Message-ID: <${messageID}>
+
+Please update this patch.
+`;
+    const mailBlobOID = await git(["hash-object", "-w", "--stdin"], {
+        stdin: originalMbox,
+        workDir: worktree.workDir,
+    });
+    const notes = new GitNotes(gggRemote.workDir);
+    await notes.set(messageID, { messageID, mailBlobOID, pullRequestURL });
+    await notes.set(`latest-mail:${pullRequestURL}`, { messageID, pullRequestURL });
+
+    const replyConfig = {
+        ...config,
+        mail: { ...config.mail, smtpHost: "localhost", smtpUser: "joe_user@example.com" },
+    };
+    const ci = new TestCIHelper(gggLocal.workDir, false, worktree.workDir, replyConfig);
+    ci.setGHGetPRComment({ author: "user1", body: "/reply\nThanks for the review", prNumber: 42 });
+    ci.setGHGetPRInfo({
+        author: "user1",
+        baseCommit: "A",
+        baseLabel: "gitgitgadget:master",
+        baseOwner: "gitgitgadget",
+        baseRepo: "git",
+        body: "",
+        hasComments: true,
+        headCommit: "B",
+        headLabel: "user1:master",
+        mergeable: true,
+        number: 42,
+        pullRequestURL,
+        title: "Reply test",
+        draft: false,
+    });
+    ci.setSMTPOptions({
+        smtpHost: "localhost",
+        smtpUser: "joe_user@example.com",
+        smtpPass: "secret",
+        smtpOpts: eMailOptions.smtpOpts,
+    });
+    ci.setMockMailingListMirror(worktree.workDir);
+
+    await ci.handleComment("gitgitgadget", 4242);
+
+    const emails = eMailOptions.smtpserver.getEmails();
+    const parsed = await emails[emails.length - 1].getParsed();
+    expect(parsed.subject).toEqual("Re: [PATCH] Example");
+    expect(parsed.inReplyTo).toEqual(`<${messageID}>`);
+    expect(ci.addPRCommentCalls.at(-1)?.[1]).toMatch(/Reply sent to the mailing list/);
+});
 
 testQ("setup GitHub Action only fetches open PR heads when requested", async () => {
     const gitConfigParameters = process.env.GIT_CONFIG_PARAMETERS;
