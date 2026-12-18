@@ -287,6 +287,7 @@ export class GitGitGadget {
         await this.notes.set(
             outboundID,
             {
+                issueCommentId: target.issueCommentId,
                 messageID: outboundID,
                 pullRequestURL,
             } satisfies IMailMetadata,
