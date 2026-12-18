@@ -17,10 +17,11 @@ update the description to include information about changes performed relative
 to the latest patch series iteration, and then another `/submit` will ask
 GitGitGadget to send a new iteration of the patch series.
 
-PR owners can reply to a mirrored mailing-list email by commenting with
-`/reply <message-id>` on the first line and the reply text below it. The
-message ID must belong to a mail already associated with that PR. GitGitGadget
-sends the response to the project's mailing list through its configured SMTP
+PR owners can reply to the latest mirrored mailing-list email by commenting
+with `/reply` on the first line and the reply text below it. To reply to an
+earlier email, put `/reply <message-id>` on the first line instead. The message
+ID must belong to a mail already associated with that PR. GitGitGadget sends
+the response to the project's mailing list through its configured SMTP
 account, with the original message's participants copied. The From address
 remains GitGitGadget; the display name identifies the PR owner as sending via
 GitGitGadget. The original mail is loaded from the mailing-list mirror, so the

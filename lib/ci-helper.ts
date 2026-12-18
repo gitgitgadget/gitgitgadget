@@ -821,6 +821,16 @@ export class CIHelper {
         return this.notes.get<IMailMetadata>(messageID);
     }
 
+    public async getLatestMailMessageID(pullRequestURL: string): Promise<string | undefined> {
+        await this.maybeUpdateGGGNotes();
+        const latest = await this.notes.get<{ messageID: string; pullRequestURL: string }>(
+            `latest-mail:${pullRequestURL}`,
+        );
+        if (latest?.pullRequestURL === pullRequestURL) return latest.messageID;
+        const { owner, pull_number } = getPullRequestKeyFromURL(pullRequestURL);
+        return this.github.getLatestPRMailMessageID(owner, pull_number, this.config.mailrepo.url);
+    }
+
     public async getOriginalCommitsForPR(prMeta: IPatchSeriesMetadata): Promise<string[]> {
         if (!this.workDir) {
             throw new Error("Need a workDir");
@@ -974,13 +984,19 @@ export class CIHelper {
                 }
                 await this.setupMailingListMirror(false, false);
                 if (!this.mailingListMirror) throw new Error("Mailing list mirror is unavailable");
-                const separator = argument.search(/\s/);
-                if (separator < 0) {
-                    throw new Error("Usage: /reply <message-id> followed by the reply text on the next line");
+                const normalizedArgument = argument.replace(/\r\n/g, "\n");
+                const [firstLine, ...remainingLines] = normalizedArgument.split("\n");
+                const explicitMessageID = firstLine.match(/^<?([^<>\s]+@[^<>\s]+)>?$/)?.[1];
+                const messageId = explicitMessageID || (await this.getLatestMailMessageID(pullRequestURL));
+                if (!messageId) {
+                    throw new Error("No mailing-list email is recorded for this pull request yet");
                 }
-                const token = argument.slice(0, separator);
-                const messageId = token.startsWith("<") && token.endsWith(">") ? token.slice(1, -1) : token;
-                const replyBody = argument.slice(separator).replace(/^\s+/, "").replace(/\r/g, "").trim();
+                const replyBody = (explicitMessageID ? remainingLines.join("\n") : normalizedArgument).trim();
+                if (!replyBody) {
+                    throw new Error(
+                        "Usage: /reply followed by the reply text; an optional Message-ID may follow /reply",
+                    );
+                }
                 const source = await this.getMailMetadata(messageId);
                 if (!source || source.pullRequestURL !== pullRequestURL) {
                     throw new Error("That mail is not recorded as part of this pull request");

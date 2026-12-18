@@ -163,6 +163,16 @@ export class MailArchiveGitHelper {
                     metadata.mailBlobOID = mailBlobOID;
                     await this.gggNotes.set(parsed.messageID, metadata, true);
                 }
+                if (metadata?.pullRequestURL) {
+                    await this.gggNotes.set(
+                        `latest-mail:${metadata.pullRequestURL}`,
+                        {
+                            messageID: parsed.messageID,
+                            pullRequestURL: metadata.pullRequestURL,
+                        },
+                        true,
+                    );
+                }
                 return;
             }
 
@@ -241,6 +251,14 @@ export class MailArchiveGitHelper {
                 originalCommit,
                 pullRequestURL,
             });
+            await this.gggNotes.set(
+                `latest-mail:${pullRequestURL}`,
+                {
+                    messageID: parsed.messageID,
+                    pullRequestURL,
+                },
+                true,
+            );
 
             /* It is now known */
             keys.add(MailArchiveGitHelper.hashKey(parsed.messageID));
