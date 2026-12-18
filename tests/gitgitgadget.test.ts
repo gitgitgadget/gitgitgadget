@@ -39,7 +39,7 @@ test("/reply sends through SMTP and keeps the GitHub comment mapping", async () 
     const repo = await testCreateRepo(sourceFileName);
     const remote = await testCreateRepo(sourceFileName, "-remote");
     const notes = new GitNotes(remote.workDir);
-    await notes.set("", { allowedUsers: [] } as IGitGitGadgetOptions);
+    await notes.set("", { allowedUsers: [] });
 
     const messageID = "original@example.com";
     const pullRequestURL = "https://github.com/gitgitgadget/git/pull/2426";
