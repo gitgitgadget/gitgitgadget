@@ -259,6 +259,10 @@ This Pull Request contains some ipsum lorem.
     expect(await notes.get<IMailMetadata>(mailMeta.messageID)).toMatchObject({
         mailBlobOID: await repo.revParse(`${emailCommit}:1`),
     });
+    expect(await notes.get(`latest-mail:${mailMeta.pullRequestURL}`)).toMatchObject({
+        messageID: mailMeta.messageID,
+        pullRequestURL: mailMeta.pullRequestURL,
+    });
 });
 
 test("test reply to cover letter", async () => {
@@ -335,6 +339,10 @@ This Pull Request contains some ipsum lorem.
     const data = await notes.get<IMailMetadata>(replyMessageId);
     expect(data).toBeDefined();
     expect(data?.pullRequestURL).toEqual(mailMeta.pullRequestURL);
+    expect(await notes.get(`latest-mail:${mailMeta.pullRequestURL}`)).toMatchObject({
+        messageID: replyMessageId,
+        pullRequestURL: mailMeta.pullRequestURL,
+    });
 });
 
 test("test reply to patch letter", async () => {

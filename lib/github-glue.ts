@@ -29,6 +29,20 @@ export interface IPRComment {
     prNumber: number;
 }
 
+export function getMessageIDFromPRMailComment(body: string, mailingListArchiveURL: string): string | undefined {
+    const url = body.match(/\[[^\]]+ mailing list\]\(([^)]+)\)/)?.[1];
+    const prefix = `${mailingListArchiveURL.replace(/\/+$/, "")}/`;
+    if (!url?.startsWith(prefix)) return undefined;
+    const encodedMessageID = url.slice(prefix.length).replace(/\/+$/, "");
+    let messageID: string;
+    try {
+        messageID = decodeURIComponent(encodedMessageID);
+    } catch (_error) {
+        return undefined;
+    }
+    return /^[^<>\s]+@[^<>\s]+$/.test(messageID) ? messageID : undefined;
+}
+
 export interface IPRCommit {
     author: {
         email: string;
@@ -437,6 +451,26 @@ export class GitHubGlue {
             body: response.data.body || "",
             prNumber,
         };
+    }
+
+    /** Finds the most recent mailing-list email mirrored as a PR issue comment. */
+    public async getLatestPRMailMessageID(
+        repositoryOwner: string,
+        pullRequestNumber: number,
+        mailingListArchiveURL: string,
+    ): Promise<string | undefined> {
+        await this.ensureAuthenticated(repositoryOwner);
+        const comments = await this.client.paginate(this.client.rest.issues.listComments, {
+            issue_number: pullRequestNumber,
+            owner: repositoryOwner,
+            per_page: 100,
+            repo: this.repo,
+        });
+        for (const comment of comments.reverse()) {
+            const messageID = getMessageIDFromPRMailComment(comment.body || "", mailingListArchiveURL);
+            if (messageID) return messageID;
+        }
+        return undefined;
     }
 
     /**

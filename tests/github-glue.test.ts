@@ -2,7 +2,7 @@ import { Octokit } from "@octokit/rest";
 import { OctokitResponse } from "@octokit/types";
 import { beforeAll, expect, test, vi } from "vitest";
 import { git, gitConfig } from "../lib/git.js";
-import { GitHubGlue, IGitHubUser, IPullRequestInfo } from "../lib/github-glue.js";
+import { getMessageIDFromPRMailComment, GitHubGlue, IGitHubUser, IPullRequestInfo } from "../lib/github-glue.js";
 import { pullRequestKey } from "../lib/pullRequestKey.js";
 
 /*
@@ -49,6 +49,21 @@ class GitHubProxy extends GitHubGlue {
 
 let owner: string;
 let repo: string;
+
+test("extract the mailing-list Message-ID from a mirrored PR comment", () => {
+    expect(
+        getMessageIDFromPRMailComment(
+            "**Reviewer** wrote [on the Git mailing list](https://lore.kernel.org/git/review@example.com):",
+            "https://lore.kernel.org/git/",
+        ),
+    ).toEqual("review@example.com");
+    expect(
+        getMessageIDFromPRMailComment(
+            "[on the Git mailing list](https://example.com/review@example.com)",
+            "https://lore.kernel.org/git/",
+        ),
+    ).toBeUndefined();
+});
 
 beforeAll(async () => {
     owner = (await gitConfig(`gitgitgadget.CIGitHubTestUser`)) || "";

@@ -19,7 +19,7 @@ import { IMailMetadata } from "./mail-metadata.js";
 import { IPatchSeriesMetadata } from "./patch-series-metadata.js";
 import { IConfig, getExternalConfig, setConfig } from "./project-config.js";
 import { getPullRequestKeyFromURL, pullRequestKey } from "./pullRequestKey.js";
-import { ISMTPOptions } from "./send-mail.js";
+import { ISMTPOptions, parseMBox } from "./send-mail.js";
 import { fileURLToPath } from "url";
 
 const readFile = util.promisify(fs.readFile);
@@ -224,7 +224,7 @@ export class CIHelper {
         }
     }
 
-    protected async setupMailingListMirror(needsMailToCommitNotes = false): Promise<void> {
+    protected async setupMailingListMirror(needsMailToCommitNotes = false, unshallowHistory = true): Promise<void> {
         this.mailingListMirror = "mailing-list-mirror.git";
         const epoch = this.config.mailrepo.public_inbox_epoch ?? 1;
         const mirrorRef = this.config.mailrepo.mirrorRef || `refs/heads/lore-${epoch}`;
@@ -266,13 +266,15 @@ export class CIHelper {
             { workDir: this.mailingListMirror },
         );
         console.timeEnd(`update from ${this.config.mailrepo.url}`);
-        console.time(`Making ${this.mailingListMirror} non-shallow`);
-        console.log(
-            await git(["fetch", "--filter=tree:0", "origin", "--unshallow"], {
-                workDir: this.mailingListMirror,
-            }),
-        );
-        console.timeEnd(`Making ${this.mailingListMirror} non-shallow`);
+        if (unshallowHistory) {
+            console.time(`Making ${this.mailingListMirror} non-shallow`);
+            console.log(
+                await git(["fetch", "--filter=tree:0", "origin", "--unshallow"], {
+                    workDir: this.mailingListMirror,
+                }),
+            );
+            console.timeEnd(`Making ${this.mailingListMirror} non-shallow`);
+        }
     }
 
     public parsePRCommentURLInput(): { owner: string; repo: string; prNumber: number; commentId: number } {
@@ -819,6 +821,16 @@ export class CIHelper {
         return this.notes.get<IMailMetadata>(messageID);
     }
 
+    public async getLatestMailMessageID(pullRequestURL: string): Promise<string | undefined> {
+        await this.maybeUpdateGGGNotes();
+        const latest = await this.notes.get<{ messageID: string; pullRequestURL: string }>(
+            `latest-mail:${pullRequestURL}`,
+        );
+        if (latest?.pullRequestURL === pullRequestURL) return latest.messageID;
+        const { owner, pull_number } = getPullRequestKeyFromURL(pullRequestURL);
+        return this.github.getLatestPRMailMessageID(owner, pull_number, this.config.mailrepo.url);
+    }
+
     public async getOriginalCommitsForPR(prMeta: IPatchSeriesMetadata): Promise<string[]> {
         if (!this.workDir) {
             throw new Error("Need a workDir");
@@ -870,7 +882,7 @@ export class CIHelper {
             }
         }
 
-        const match = comment.body.trim().match(/^(\/[-a-z]+)\s*([\s\S]*)$/);
+        const match = comment.body.trim().match(/^(\/[-a-z]+)\s*([^]*)$/);
         if (!match) {
             console.log(`Not a command; doing nothing: '${comment.body}'`);
             return; /* nothing to do */
@@ -966,6 +978,47 @@ export class CIHelper {
                     const metadata = await gitGitGadget.preview(pr, userInfo);
                     await addComment(`Preview email sent as ${metadata?.coverLetterMessageId}`);
                 }
+            } else if (command === "/reply") {
+                if ((await getPRAuthor()).toLowerCase() !== comment.author.toLowerCase()) {
+                    throw new Error("Only the owner of a PR can reply to the mailing list");
+                }
+                await this.setupMailingListMirror(false, false);
+                if (!this.mailingListMirror) throw new Error("Mailing list mirror is unavailable");
+                const normalizedArgument = argument.replace(/\r\n/g, "\n");
+                const [firstLine, ...remainingLines] = normalizedArgument.split("\n");
+                const explicitMessageID = firstLine.match(/^<?([^<>\s]+@[^<>\s]+)>?$/)?.[1];
+                const messageId = explicitMessageID || (await this.getLatestMailMessageID(pullRequestURL));
+                if (!messageId) {
+                    throw new Error("No mailing-list email is recorded for this pull request yet");
+                }
+                const replyBody = (explicitMessageID ? remainingLines.join("\n") : normalizedArgument).trim();
+                if (!replyBody) {
+                    throw new Error(
+                        "Usage: /reply followed by the reply text; an optional Message-ID may follow /reply",
+                    );
+                }
+                const source = await this.getMailMetadata(messageId);
+                if (!source || source.pullRequestURL !== pullRequestURL) {
+                    throw new Error("That mail is not recorded as part of this pull request");
+                }
+                if (!source.mailBlobOID) {
+                    throw new Error(`No archive mapping for ${messageId}; run the mail metadata backfill`);
+                }
+                const originalMail = await parseMBox(
+                    await git(["cat-file", "blob", source.mailBlobOID], { workDir: this.mailingListMirror }),
+                );
+                const sentAs = await gitGitGadget.reply(
+                    pullRequestURL,
+                    await getPRAuthor(),
+                    comment.author,
+                    commentID,
+                    messageId,
+                    replyBody,
+                    originalMail,
+                );
+                await addComment(
+                    `Reply sent to the mailing list as [<${sentAs}>](${this.config.mailrepo.url}${sentAs}).`,
+                );
             } else if (command === "/allow") {
                 const accountName = argument || (await getPRAuthor());
                 let extraComment = "";
