@@ -119,46 +119,35 @@ export class GitHubGlue {
         const pr = await this.getPRInfo(prKey);
 
         const trimBody = pr.body.trimRight();
-        let footer = trimBody.match(/^[^]+\r?\n\s*?\r?\n([^]+)$/);
+        const footerLine = /^([a-z][-a-z0-9]+):\s*(.*)$/i;
+        const hasCc = (line: string): boolean => {
+            const match = line.match(footerLine);
 
-        // handle PR descriptions that have no body, just footers
-        if (!footer && !trimBody.match(/\r?\n\r?\n/)) {
-            footer = trimBody.match(/^([a-z][-a-z0-9]+:\s*[^]+)$/i);
-        }
+            return (
+                !!match &&
+                match[1].toLowerCase() === "cc" &&
+                addressparser(match[2], { flatten: true }).some((email) => ccLower === email.address.toLowerCase())
+            );
+        };
 
         let found = false;
         let footerSeparator = "\r\n";
 
-        if (footer && footer[1].match(/:/))
-            try {
-                footer[1]
-                    .split(/\r?\n/)
-                    .reverse()
-                    .forEach((line) => {
-                        const match = line.match(/^([a-z][-a-z0-9]+):\s*(.*)$/i);
+        // The footers are the last paragraph, and the paragraphs before it for
+        // as long as they hold nothing but footers
+        for (const paragraph of trimBody.split(/\r?\n\s*\n/).reverse()) {
+            const lines = paragraph.split(/\r?\n/);
 
-                        if (!match) {
-                            // stop if not a footer
-                            throw new Error("No Footer");
-                        }
-
-                        footerSeparator = ""; // body already has footers
-                        if (!found && match[1].toLowerCase() === "cc")
-                            try {
-                                addressparser(match[2], { flatten: true }).forEach((email) => {
-                                    if (ccLower === email.address.toLowerCase()) {
-                                        found = true;
-                                        throw new Error("Found");
-                                    }
-                                });
-                            } catch (_) {
-                                // quick exit for cc matched (comment to quiet linter)
-                            }
-                    });
-            } catch (_) {
-                found = false; // ensure it was not a cc: false positive
-                footerSeparator = "\r\n"; // reset
+            if (!lines.every((line) => footerLine.test(line))) {
+                break;
             }
+
+            footerSeparator = ""; // body already has footers
+            if (lines.some(hasCc)) {
+                found = true;
+                break;
+            }
+        }
 
         if (!found) {
             const user = await this.getGitHubUserInfo(pr.author);
