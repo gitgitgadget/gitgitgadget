@@ -67,7 +67,7 @@
     "jsonwebtoken": "^9.0.3",
     "mailparser": "^3.15.6",
     "marked": "^18.4.2",
-    "nodemailer": "^10.6.8",
+    "nodemailer": "^11.4.1",
     "rfc2047": "^4.0.1"
   },
   "engines": {
